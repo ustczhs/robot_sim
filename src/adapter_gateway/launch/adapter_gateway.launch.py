@@ -6,22 +6,19 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, GroupAction, IncludeLaunchDescription, OpaqueFunction, RegisterEventHandler
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node, PushRosNamespace
 
 
 def _launch_setup(context, *args, **kwargs):
     world = LaunchConfiguration('world').perform(context)
-    model = LaunchConfiguration('model').perform(context)
     robot_name = LaunchConfiguration('robot_name').perform(context)
     raw_namespace = LaunchConfiguration('raw_namespace').perform(context)
     bridge_package = LaunchConfiguration('bridge_package').perform(context)
 
-    tb4_description = get_package_share_directory('turtlebot4_description')
     create_bridge_pkg = get_package_share_directory('irobot_create_ignition_bringup')
     create_common_pkg = get_package_share_directory('irobot_create_common_bringup')
-    create_control_pkg = get_package_share_directory('irobot_create_control')
-    xacro_file = os.path.join(tb4_description, 'urdf', model, 'turtlebot4.urdf.xacro')
+    local_adapter_pkg = get_package_share_directory('adapter_gateway')
     create3_bridge_launch = os.path.join(
         create_bridge_pkg, 'launch', 'create3_ros_ignition_bridge.launch.py'
     )
@@ -29,7 +26,7 @@ def _launch_setup(context, *args, **kwargs):
         create_bridge_pkg, 'launch', 'create3_ignition_nodes.launch.py'
     )
 
-    control_params = PathJoinSubstitution([create_control_pkg, 'config', 'control.yaml'])
+    control_params = PathJoinSubstitution([local_adapter_pkg, 'config', 'control.yaml'])
     hazards_params = PathJoinSubstitution([create_common_pkg, 'config', 'hazard_vector_params.yaml'])
     ir_intensity_params = PathJoinSubstitution([create_common_pkg, 'config', 'ir_intensity_vector_params.yaml'])
     wheel_status_params = PathJoinSubstitution([create_common_pkg, 'config', 'wheel_status_params.yaml'])
@@ -183,23 +180,6 @@ def _launch_setup(context, *args, **kwargs):
         remappings=[('/clock', f'/{raw_namespace}/clock')],
     )
 
-    robot_state_publisher = Node(
-        package='robot_state_publisher',
-        executable='robot_state_publisher',
-        name='robot_state_publisher',
-        output='screen',
-        parameters=[
-            {'use_sim_time': True},
-            {
-                'robot_description': Command([
-                    'xacro', ' ', xacro_file, ' ',
-                    'gazebo:=ignition', ' ',
-                    'namespace:=',
-                ])
-            },
-        ],
-    )
-
     topic_adapter = Node(
         package='adapter_gateway',
         executable='topic_adapter',
@@ -220,7 +200,6 @@ def _launch_setup(context, *args, **kwargs):
         raw_bridge_group,
         lidar_bridge,
         clock_bridge,
-        robot_state_publisher,
         topic_adapter,
     ]
 

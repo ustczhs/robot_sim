@@ -3,35 +3,29 @@ services:
     build:
       context: ..
       dockerfile: sim-core/Dockerfile
+      args:
+        http_proxy: ${http_proxy:-}
+        https_proxy: ${https_proxy:-}
+        all_proxy: ${all_proxy:-}
     image: robot-sim/sim-core:phase1
     container_name: robot-sim-sim-core
     network_mode: host
     ipc: host
-    gpus: all
     volumes:
       - /tmp/.X11-unix:/tmp/.X11-unix:rw
     devices:
       - /dev/dri:/dev/dri
-    group_add:
-      - "44"
-      - "110"
     environment:
-      # Prefer hardware rendering on NVIDIA path by default.
       - DISPLAY=${DISPLAY:-:0}
       - QT_X11_NO_MITSHM=${QT_X11_NO_MITSHM:-1}
       - QT_QPA_PLATFORM=${QT_QPA_PLATFORM:-xcb}
       - LIBGL_ALWAYS_SOFTWARE=${LIBGL_ALWAYS_SOFTWARE:-0}
-      # Optional fallback for black-screen debugging:
-      #   LIBGL_ALWAYS_SOFTWARE=1
-      #   GALLIUM_DRIVER=llvmpipe
       - GALLIUM_DRIVER=${GALLIUM_DRIVER:-}
       - IGN_RENDER_ENGINE=${IGN_RENDER_ENGINE:-}
       - GZ_RENDER_ENGINE=${GZ_RENDER_ENGINE:-}
       - XDG_RUNTIME_DIR=/tmp/runtime-root
       - IGN_PARTITION=${IGN_PARTITION:-robot-sim}
       - GZ_PARTITION=${GZ_PARTITION:-robot-sim}
-      - NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-all}
-      - NVIDIA_DRIVER_CAPABILITIES=${NVIDIA_DRIVER_CAPABILITIES:-all}
       - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
       - WORLD=${WORLD:-maze}
       - ROBOT_MODEL=${ROBOT_MODEL:-standard}
@@ -42,8 +36,11 @@ services:
       - SPAWN_Y=${SPAWN_Y:-0.0}
       - SPAWN_Z=${SPAWN_Z:-0.05}
       - SPAWN_YAW=${SPAWN_YAW:-0.0}
+      - http_proxy=${http_proxy:-}
+      - https_proxy=${https_proxy:-}
+      - all_proxy=${all_proxy:-}
     healthcheck:
-      test: ["CMD-SHELL", "pgrep -f 'ign gazebo server' >/dev/null && if [ \"${HEADLESS:-false}\" = \"true\" ]; then exit 0; else pgrep -f 'ign gazebo gui' >/dev/null; fi"]
+      test: ["CMD-SHELL", "pgrep -f 'ign gazebo' >/dev/null"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -52,9 +49,14 @@ services:
     build:
       context: ..
       dockerfile: adapter-gateway/Dockerfile
+      args:
+        http_proxy: ${http_proxy:-}
+        https_proxy: ${https_proxy:-}
+        all_proxy: ${all_proxy:-}
     image: robot-sim/adapter-gateway:phase1
     container_name: robot-sim-adapter-gateway
     network_mode: host
+    ipc: host
     depends_on:
       sim-core:
         condition: service_healthy
@@ -71,7 +73,7 @@ services:
       test:
         [
           "CMD-SHELL",
-          "source /opt/ros/${ROS_DISTRO:-humble}/setup.bash && source /ws/install/setup.bash && ros2 run adapter_gateway wait_for_topics --timeout 10 --topic /clock:rosgraph_msgs/msg/Clock --topic /scan:sensor_msgs/msg/LaserScan --topic /odom:nav_msgs/msg/Odometry --topic /imu/data:sensor_msgs/msg/Imu --topic /joint_states:sensor_msgs/msg/JointState --topic /tf:tf2_msgs/msg/TFMessage"
+          "bash -lc 'source /opt/ros/${ROS_DISTRO:-humble}/setup.bash && source /ws/install/setup.bash && ros2 run adapter_gateway wait_for_topics --timeout 10 --topic /clock:rosgraph_msgs/msg/Clock --topic /scan:sensor_msgs/msg/LaserScan --topic /odom:nav_msgs/msg/Odometry --topic /imu/data:sensor_msgs/msg/Imu --topic /joint_states:sensor_msgs/msg/JointState --topic /tf:tf2_msgs/msg/TFMessage'"
         ]
       interval: 15s
       timeout: 15s
@@ -81,9 +83,14 @@ services:
     build:
       context: ..
       dockerfile: algo-stack/Dockerfile
+      args:
+        http_proxy: ${http_proxy:-}
+        https_proxy: ${https_proxy:-}
+        all_proxy: ${all_proxy:-}
     image: robot-sim/algo-stack:phase1
     container_name: robot-sim-algo-stack
     network_mode: host
+    ipc: host
     depends_on:
       adapter-gateway:
         condition: service_healthy

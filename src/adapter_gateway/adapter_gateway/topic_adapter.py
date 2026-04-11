@@ -52,6 +52,8 @@ class TopicAdapter(Node):
         self.declare_parameter('raw_tf_topic', '/raw/tf')
         self.declare_parameter('raw_tf_static_topic', '')
         self.declare_parameter('raw_cmd_vel_topic', '/raw/cmd_vel')
+        self.declare_parameter('synthesize_imu_from_odom', True)
+        self.declare_parameter('imu_source_odom_topic', '/odom')
 
         self.scan_pub = self.create_publisher(LaserScan, '/scan', sensor_qos())
         self.odom_pub = self.create_publisher(Odometry, '/odom', reliable_qos())
@@ -73,9 +75,16 @@ class TopicAdapter(Node):
         self.create_subscription(
             Odometry,
             self._topic('raw_odom_topic'),
-            self._relay('/odom', self.odom_pub),
+            self._relay_odom,
             reliable_qos(),
         )
+        if self.get_parameter('synthesize_imu_from_odom').value:
+            self.create_subscription(
+                Odometry,
+                self._topic('imu_source_odom_topic'),
+                self._publish_synthetic_imu,
+                reliable_qos(),
+            )
         self.create_subscription(
             Imu,
             self._topic('raw_imu_topic'),
@@ -122,6 +131,25 @@ class TopicAdapter(Node):
             publisher.publish(msg)
         return callback
 
+    def _relay_odom(self, msg: Odometry) -> None:
+        self.latest['/odom'] = self.get_clock().now().nanoseconds
+        self.odom_pub.publish(msg)
+
+    def _publish_synthetic_imu(self, msg: Odometry) -> None:
+        imu = Imu()
+        imu.header = msg.header
+        imu.header.frame_id = 'imu_link'
+        imu.orientation = msg.pose.pose.orientation
+        imu.angular_velocity = msg.twist.twist.angular
+        imu.linear_acceleration.x = 0.0
+        imu.linear_acceleration.y = 0.0
+        imu.linear_acceleration.z = 0.0
+        imu.orientation_covariance[0] = -1.0
+        imu.angular_velocity_covariance[0] = -1.0
+        imu.linear_acceleration_covariance[0] = -1.0
+        self.latest['/imu/data'] = self.get_clock().now().nanoseconds
+        self.imu_pub.publish(imu)
+
     def _forward_cmd_vel(self, msg: Twist) -> None:
         self.latest['/cmd_vel'] = self.get_clock().now().nanoseconds
         self.cmd_vel_pub.publish(msg)
@@ -142,4 +170,3 @@ def main() -> None:
     finally:
         node.destroy_node()
         rclpy.shutdown()
-

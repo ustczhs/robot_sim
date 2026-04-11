@@ -7,8 +7,7 @@ from pathlib import Path
 from ament_index_python.packages import get_package_share_directory
 
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, OpaqueFunction, SetEnvironmentVariable, TimerAction
-from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction, SetEnvironmentVariable, TimerAction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
@@ -29,12 +28,10 @@ def _launch_setup(context, *args, **kwargs):
     create_bringup = get_package_share_directory('irobot_create_ignition_bringup')
     create_plugins = get_package_share_directory('irobot_create_ignition_plugins')
     create_description = get_package_share_directory('irobot_create_description')
-    ros_ign_gazebo = get_package_share_directory('ros_ign_gazebo')
-
+    local_bringup = get_package_share_directory('sim_core_bringup')
     xacro_file = os.path.join(tb4_description, 'urdf', model, 'turtlebot4.urdf.xacro')
     gui_config = os.path.join(tb4_bringup, 'gui', model, 'gui.config')
-
-    server_args = f'{world_name}.sdf -r -v 4 -s --headless-rendering'
+    local_control_config = os.path.join(local_bringup, 'config', 'control.yaml')
 
     resource_path = ':'.join([
         os.path.join(tb4_bringup, 'worlds'),
@@ -46,32 +43,24 @@ def _launch_setup(context, *args, **kwargs):
         os.path.join(tb4_gui_plugins, 'lib'),
         os.path.join(create_plugins, 'lib'),
     ])
-
-    sim = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(ros_ign_gazebo, 'launch', 'ign_gazebo.launch.py')
-        ),
-        launch_arguments={'ign_args': server_args}.items(),
-    )
+    system_plugin_path = ':'.join(filter(None, [
+        os.environ.get('IGN_GAZEBO_SYSTEM_PLUGIN_PATH', ''),
+        os.environ.get('GZ_SIM_SYSTEM_PLUGIN_PATH', ''),
+        '/opt/ros/humble/lib',
+    ]))
 
     use_gui_config = LaunchConfiguration('use_gui_config').perform(context).lower() == 'true'
-    gui = []
-    if not headless:
-        ign_bin = shutil.which('ign') or '/usr/bin/ign'
-        gui_cmd = [ign_bin, 'gazebo', '-g', '--force-version', '6']
-        if use_gui_config:
-            gui_cmd.extend(['--gui-config', gui_config])
-        gui = [
-            TimerAction(
-                period=2.0,
-                actions=[
-                    ExecuteProcess(
-                        cmd=gui_cmd,
-                        output='screen',
-                    )
-                ],
-            )
-        ]
+    ign_bin = shutil.which('ign') or '/usr/bin/ign'
+    sim_cmd = [ign_bin, 'gazebo', f'{world_name}.sdf', '-r', '-v', '4', '--force-version', '6']
+    if headless:
+        sim_cmd.extend(['-s', '--headless-rendering'])
+    elif use_gui_config:
+        sim_cmd.extend(['--gui-config', gui_config])
+
+    sim = ExecuteProcess(
+        cmd=sim_cmd,
+        output='screen',
+    )
 
     temp_dir = tempfile.mkdtemp(prefix='sim_core_')
     robot_urdf = os.path.join(temp_dir, f'{robot_name}.urdf')
@@ -81,6 +70,25 @@ def _launch_setup(context, *args, **kwargs):
             check=True,
             stdout=urdf_file,
         )
+    with open(robot_urdf, 'r', encoding='utf-8') as urdf_file:
+        robot_description = urdf_file.read()
+    robot_description = robot_description.replace(
+        '/opt/ros/humble/share/irobot_create_control/config/control.yaml',
+        local_control_config,
+    )
+    with open(robot_urdf, 'w', encoding='utf-8') as urdf_file:
+        urdf_file.write(robot_description)
+
+    robot_state_publisher = Node(
+        package='robot_state_publisher',
+        executable='robot_state_publisher',
+        name='robot_state_publisher',
+        output='screen',
+        parameters=[
+            {'use_sim_time': True},
+            {'robot_description': robot_description},
+        ],
+    )
 
     spawn = TimerAction(
         period=5.0,
@@ -107,8 +115,10 @@ def _launch_setup(context, *args, **kwargs):
         SetEnvironmentVariable(name='GZ_SIM_RESOURCE_PATH', value=resource_path),
         SetEnvironmentVariable(name='IGN_GUI_PLUGIN_PATH', value=gui_plugin_path),
         SetEnvironmentVariable(name='GZ_GUI_PLUGIN_PATH', value=gui_plugin_path),
+        SetEnvironmentVariable(name='IGN_GAZEBO_SYSTEM_PLUGIN_PATH', value=system_plugin_path),
+        SetEnvironmentVariable(name='GZ_SIM_SYSTEM_PLUGIN_PATH', value=system_plugin_path),
+        robot_state_publisher,
         sim,
-        *gui,
         spawn,
     ]
 

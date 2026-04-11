@@ -1,21 +1,15 @@
-FROM ros:humble-ros-base
+FROM ghcr.io/sloretz/ros:humble-ros-base
+
+ARG http_proxy
+ARG https_proxy
+ARG all_proxy
 
 ENV DEBIAN_FRONTEND=noninteractive
+ENV http_proxy=${http_proxy}
+ENV https_proxy=${https_proxy}
+ENV all_proxy=${all_proxy}
 
-RUN cat <<'EOF' > /etc/apt/sources.list
-deb https://mirrors.tuna.tsinghua.edu.cn/ubuntu/ jammy main restricted universe multiverse
-deb https://mirrors.tuna.tsinghua.edu.cn/ubuntu/ jammy-updates main restricted universe multiverse
-deb https://mirrors.tuna.tsinghua.edu.cn/ubuntu/ jammy-backports main restricted universe multiverse
-deb https://mirrors.tuna.tsinghua.edu.cn/ubuntu/ jammy-security main restricted universe multiverse
-EOF
-
-RUN if [ -f /etc/apt/sources.list.d/ros2.sources ]; then \
-        sed -i 's|^Types: .*|Types: deb|' /etc/apt/sources.list.d/ros2.sources; \
-        sed -i 's|^URIs: .*|URIs: https://mirrors.tuna.tsinghua.edu.cn/ros2/ubuntu|' /etc/apt/sources.list.d/ros2.sources; \
-    fi \
-    && find /etc/apt/sources.list.d -type f \( -name '*.list' -o -name '*.sources' \) \
-    -exec sed -i 's|http://packages.ros.org/ros2/ubuntu|https://mirrors.tuna.tsinghua.edu.cn/ros2/ubuntu|g; s|https://packages.ros.org/ros2/ubuntu|https://mirrors.tuna.tsinghua.edu.cn/ros2/ubuntu|g' {} + \
-    && apt-get update && apt-get install -y --no-install-recommends \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     ros-humble-geometry-msgs \
     ros-humble-nav-msgs \
     ros-humble-rosgraph-msgs \
