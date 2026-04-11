@@ -4,8 +4,22 @@ from typing import Dict
 
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import QoSProfile
+from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from rosidl_runtime_py.utilities import get_message
+
+
+def qos_for_topic(topic_name: str) -> QoSProfile:
+    if topic_name in {'/scan', '/imu/data'}:
+        return QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=10,
+            reliability=ReliabilityPolicy.BEST_EFFORT,
+        )
+    return QoSProfile(
+        history=HistoryPolicy.KEEP_LAST,
+        depth=10,
+        reliability=ReliabilityPolicy.RELIABLE,
+    )
 
 
 class TopicWaiter(Node):
@@ -13,11 +27,10 @@ class TopicWaiter(Node):
         super().__init__('topic_waiter')
         self.deadline = self.get_clock().now().nanoseconds + int(timeout * 1e9)
         self.pending: Dict[str, bool] = {name: False for name, _ in topic_specs}
-        qos = QoSProfile(depth=10)
         self.topic_subscriptions = []
         for name, msg_type in topic_specs:
             self.topic_subscriptions.append(
-                self.create_subscription(msg_type, name, self._mark(name), qos)
+                self.create_subscription(msg_type, name, self._mark(name), qos_for_topic(name))
             )
 
     def _mark(self, topic_name: str):

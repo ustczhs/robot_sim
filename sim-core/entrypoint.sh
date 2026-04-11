@@ -7,10 +7,13 @@ source /ws/install/setup.bash
 set -u
 
 echo "[sim-core] DISPLAY=${DISPLAY:-<unset>}"
-echo "[sim-core] NVIDIA_VISIBLE_DEVICES=${NVIDIA_VISIBLE_DEVICES:-<unset>}"
-echo "[sim-core] NVIDIA_DRIVER_CAPABILITIES=${NVIDIA_DRIVER_CAPABILITIES:-<unset>}"
 echo "[sim-core] LIBGL_ALWAYS_SOFTWARE=${LIBGL_ALWAYS_SOFTWARE:-0}"
 echo "[sim-core] GALLIUM_DRIVER=${GALLIUM_DRIVER:-<unset>}"
+if [ "${HEADLESS:-false}" = "true" ]; then
+  echo "[sim-core] launch_mode=headless"
+else
+  echo "[sim-core] launch_mode=gui_combined"
+fi
 
 # Diagnose common black-screen causes without taking over display ownership.
 if command -v xset >/dev/null 2>&1; then

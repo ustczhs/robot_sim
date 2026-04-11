@@ -3,8 +3,22 @@ import sys
 
 import rclpy
 from rclpy.node import Node
-from rclpy.qos import QoSProfile
+from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from rosidl_runtime_py.utilities import get_message
+
+
+def qos_for_topic(topic_name: str) -> QoSProfile:
+    if topic_name == '/scan':
+        return QoSProfile(
+            history=HistoryPolicy.KEEP_LAST,
+            depth=10,
+            reliability=ReliabilityPolicy.BEST_EFFORT,
+        )
+    return QoSProfile(
+        history=HistoryPolicy.KEEP_LAST,
+        depth=10,
+        reliability=ReliabilityPolicy.RELIABLE,
+    )
 
 
 class TopicWaiter(Node):
@@ -12,11 +26,10 @@ class TopicWaiter(Node):
         super().__init__('algo_topic_waiter')
         self.deadline = self.get_clock().now().nanoseconds + int(timeout * 1e9)
         self.pending = {name: False for name, _ in topic_specs}
-        qos = QoSProfile(depth=10)
-        self.subscriptions = []
+        self.topic_subscriptions = []
         for name, msg_type in topic_specs:
-            self.subscriptions.append(
-                self.create_subscription(msg_type, name, self._seen(name), qos)
+            self.topic_subscriptions.append(
+                self.create_subscription(msg_type, name, self._seen(name), qos_for_topic(name))
             )
 
     def _seen(self, topic_name: str):

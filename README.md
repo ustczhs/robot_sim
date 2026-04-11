@@ -32,17 +32,21 @@ The adapter exports these standard topics:
 Allow local Docker containers to open X11 windows on the host desktop:
 
 ```bash
-xhost +local:docker
+xhost +local:root
 ```
 
 Then build and start the stack:
 
 ```bash
+env -u http_proxy -u https_proxy -u all_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY \
 docker compose -f compose/docker-compose.yml build
+env -u http_proxy -u https_proxy -u all_proxy -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY \
 docker compose -f compose/docker-compose.yml up
 ```
 
-The default compose configuration starts `sim-core` with GUI enabled and NVIDIA / `/dev/dri` passthrough.
+If your shell exports a broken local proxy such as `127.0.0.1:7897`, unset those proxy variables before `docker compose build`, otherwise `apt-get update` inside the Dockerfiles may fail.
+
+The default compose configuration starts `sim-core` with GUI enabled and `/dev/dri` passthrough.
 By default, the stack now starts Gazebo GUI without the TurtleBot4 custom `gui.config` to maximize compatibility in Docker/X11 environments.
 If you need the TurtleBot4 GUI layout, set `USE_GUI_CONFIG=true`.
 For NVIDIA hosts, make sure the current shell exports a valid display first, for example:
@@ -59,7 +63,7 @@ export DISPLAY=:0
 
 Set `HEADLESS=true` before `up` if you want to disable the Gazebo window and run server-only mode.
 You can optionally set `IGN_RENDER_ENGINE=ogre` or `GZ_RENDER_ENGINE=ogre` if the Gazebo window opens but the 3D view is blank.
-If Gazebo GUI still fails with errors like `failed to create drawable` or `QGLXContext: Failed to create dummy context`, make sure the host has the NVIDIA Container Toolkit configured:
+If you explicitly choose an NVIDIA-container path later and Gazebo GUI still fails with errors like `failed to create drawable` or `QGLXContext: Failed to create dummy context`, make sure the host has the NVIDIA Container Toolkit configured:
 
 ```bash
 sudo apt-get update
@@ -75,6 +79,29 @@ docker compose -f compose/docker-compose.yml up
 ```
 Set `RUN_SMOKE_TEST=true` in the compose file or environment if you want the algo container to publish a simple forward `/cmd_vel` pattern for closed-loop verification.
 The default world is `maze`, because it is local and starts much more reliably in containers than `warehouse`, which downloads many remote Fuel assets.
+
+## Verified status
+
+The stack has been verified in this repository with:
+
+- `sim-core` healthy
+- `adapter-gateway` healthy
+- `algo-stack` started after `adapter-gateway`
+
+The following standard adapter topics were observed during verification:
+
+- `/clock`
+- `/scan`
+- `/odom`
+- `/imu/data`
+- `/joint_states`
+- `/tf`
+
+Notes:
+
+- `controller_manager`, `joint_state_broadcaster`, and `diffdrive_controller` come up successfully after startup ordering and IPC fixes.
+- The current TurtleBot4 Ignition model in this stack does not expose a native ROS IMU topic, so `adapter-gateway` synthesizes a minimal `/imu/data` from odometry as a phase-1 compatibility fallback.
+- `algo-stack` now uses sensor-compatible QoS for `/scan` and `/imu/data`, so the placeholder container can subscribe without reliability mismatch warnings.
 
 ## GUI diagnostics
 
